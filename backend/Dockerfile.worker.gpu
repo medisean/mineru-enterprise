@@ -2,8 +2,11 @@
 # Requires: nvidia-container-toolkit on the host
 # Usage:    docker compose --profile gpu up -d
 
-ARG CUDA_BASE_IMAGE=nvidia/cuda:12.4.1-runtime-ubuntu22.04
-FROM ${CUDA_BASE_IMAGE}
+ARG VLLM_BASE_IMAGE=vllm/vllm-openai:v0.35.0
+FROM ${VLLM_BASE_IMAGE}
+
+# The upstream base image has a server entrypoint; Compose runs our API and Celery commands.
+ENTRYPOINT []
 
 # Prevent interactive prompts during apt install
 ENV DEBIAN_FRONTEND=noninteractive
@@ -29,26 +32,13 @@ RUN mirror="${UBUNTU_APT_MIRROR:-$APT_MIRROR}"; \
     libreoffice-writer-nogui libreoffice-impress-nogui libreoffice-calc-nogui \
     libreoffice-java-common default-jre-headless \
     fonts-noto-cjk \
-    python3.11 python3.11-venv python3.11-dev python3-pip \
-    && ln -sf /usr/bin/python3.11 /usr/bin/python3 \
-    && ln -sf /usr/bin/python3.11 /usr/bin/python \
     && rm -rf /var/lib/apt/lists/*
 
-# ── Install PyTorch with CUDA support ────────────────────────────────────
-ARG TORCH_VERSION=2.7.0
-ARG CUDA_VERSION=cu124
-ARG PYTORCH_INDEX_URL=
-RUN python3 -m pip install --upgrade pip setuptools wheel
+# ── Reuse the vLLM and CUDA packages from the official base image ──────────
 RUN if [ -n "$PIP_INDEX_URL" ]; then python3 -m pip config set global.index-url "$PIP_INDEX_URL"; fi \
-    && if [ -n "$PIP_EXTRA_INDEX_URL" ]; then python3 -m pip config set global.extra-index-url "$PIP_EXTRA_INDEX_URL"; fi \
-    && python3 -m pip install --upgrade --break-system-packages pip setuptools wheel \
-    && if [ -n "$PYTORCH_INDEX_URL" ]; then \
-        python3 -m pip install --no-cache-dir --break-system-packages torch==${TORCH_VERSION} torchvision --extra-index-url "$PYTORCH_INDEX_URL"; \
-    else \
-        python3 -m pip install --no-cache-dir --break-system-packages torch==${TORCH_VERSION} torchvision; \
-    fi
+    && if [ -n "$PIP_EXTRA_INDEX_URL" ]; then python3 -m pip config set global.extra-index-url "$PIP_EXTRA_INDEX_URL"; fi
 
-# ── Install MinerU 4.0.10 with the official VLM stack ───────────────────────
+# ── Install MinerU 4.5.6 with the official VLM stack ────────────────────────
 COPY requirements.txt requirements-worker.txt requirements-worker-gpu.txt ./
 RUN python3 -m pip install --no-cache-dir --break-system-packages -r requirements-worker-gpu.txt
 
@@ -57,6 +47,8 @@ ENV HF_HOME=/opt/mineru-models/huggingface \
     HUGGINGFACE_HUB_CACHE=/opt/mineru-models/huggingface/hub \
     TRANSFORMERS_CACHE=/opt/mineru-models/huggingface/hub \
     MINERU_MODEL_SOURCE=local \
+    MINERU_MODEL_SMALL_BACKEND=torch \
+    MINERU_MODEL_VLM_ENGINE=vllm \
     HF_HUB_OFFLINE=1 \
     TRANSFORMERS_OFFLINE=1
 

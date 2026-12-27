@@ -1,12 +1,10 @@
 # Includes all API requirements + MinerU
 -r requirements.txt
 
-# MinerU 4.0.10 — official CLI/API entry points and V1 parse protocol.
-# The GPU image adds the full VLM stack separately.
-mineru[torch]==4.0.10
-
-# Explicit for layered/container installs.
-accelerate>=1.5.1,<2
+# MinerU 4.5.6 — stateless CLI and current V1 Tasks API client.
+# ONNX Runtime and llama.cpp are included in the base package. The GPU image
+# adds the Torch/vLLM stack separately.
+mineru==4.5.6
 
 # Flower for monitoring
 flower==2.0.1

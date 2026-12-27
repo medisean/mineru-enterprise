@@ -8,7 +8,6 @@ ARG APT_MIRROR=
 ARG DEBIAN_APT_MIRROR=
 ARG PIP_INDEX_URL=
 ARG PIP_EXTRA_INDEX_URL=
-ARG PYTORCH_INDEX_URL=
 
 # System deps: build tools + runtime libs + LibreOffice + CJK fonts
 RUN mirror="${DEBIAN_APT_MIRROR:-$APT_MIRROR}"; \
@@ -26,25 +25,15 @@ RUN mirror="${DEBIAN_APT_MIRROR:-$APT_MIRROR}"; \
     fonts-noto-cjk \
     && rm -rf /var/lib/apt/lists/*
 
-# ── Install PyTorch CPU-only first (large layer, cache-friendly) ────────
-# On aarch64 (ARM64) the default PyPI wheel is already CPU-only.
-# Pin a known-good version to avoid surprise breakage.
-ARG TORCH_VERSION=2.7.0
+# ── Install MinerU base runtime (ONNX + llama.cpp) ──────────────────────────
 RUN if [ -n "$PIP_INDEX_URL" ]; then python -m pip config set global.index-url "$PIP_INDEX_URL"; fi \
-    && if [ -n "$PIP_EXTRA_INDEX_URL" ]; then python -m pip config set global.extra-index-url "$PIP_EXTRA_INDEX_URL"; fi \
-    && if [ -n "$PYTORCH_INDEX_URL" ]; then \
-        python -m pip install --no-cache-dir torch==${TORCH_VERSION} torchvision --extra-index-url "$PYTORCH_INDEX_URL"; \
-    else \
-        python -m pip install --no-cache-dir torch==${TORCH_VERSION} torchvision; \
-    fi
+    && if [ -n "$PIP_EXTRA_INDEX_URL" ]; then python -m pip config set global.extra-index-url "$PIP_EXTRA_INDEX_URL"; fi
 
-# ── Install MinerU with [torch] extra for the CPU worker ────────────────────
 COPY requirements.txt requirements-worker.txt ./
 RUN python -m pip install --no-cache-dir -r requirements-worker.txt
 
 # ── Local model cache paths ──────────────────────────────────────────────────
-# Local CPU worker may download/cache models here. Offline mineru.json is only
-# required by the GPU/production worker image.
+# Model files and optional config.yaml are mounted under MINERU_HOME at runtime.
 ENV HF_HOME=/opt/mineru-models/huggingface \
     HUGGINGFACE_HUB_CACHE=/opt/mineru-models/huggingface/hub \
     TRANSFORMERS_CACHE=/opt/mineru-models/huggingface/hub

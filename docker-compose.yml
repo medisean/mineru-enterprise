@@ -17,21 +17,16 @@ x-worker-build: &worker-build
     DEBIAN_APT_MIRROR: ${DEBIAN_APT_MIRROR:-}
     PIP_INDEX_URL: ${PIP_INDEX_URL:-}
     PIP_EXTRA_INDEX_URL: ${PIP_EXTRA_INDEX_URL:-}
-    PYTORCH_INDEX_URL: ${PYTORCH_INDEX_URL:-}
-    TORCH_VERSION: ${TORCH_VERSION:-2.7.0}
 
 x-worker-gpu-build: &worker-gpu-build
   context: ./backend
   dockerfile: Dockerfile.worker.gpu
   args:
-    CUDA_BASE_IMAGE: ${CUDA_BASE_IMAGE:-nvidia/cuda:12.4.1-runtime-ubuntu22.04}
+    VLLM_BASE_IMAGE: ${VLLM_BASE_IMAGE:-vllm/vllm-openai:v0.35.0}
     APT_MIRROR: ${APT_MIRROR:-}
     UBUNTU_APT_MIRROR: ${UBUNTU_APT_MIRROR:-}
     PIP_INDEX_URL: ${PIP_INDEX_URL:-}
     PIP_EXTRA_INDEX_URL: ${PIP_EXTRA_INDEX_URL:-}
-    PYTORCH_INDEX_URL: ${PYTORCH_INDEX_URL:-}
-    TORCH_VERSION: ${TORCH_VERSION:-2.7.0}
-    CUDA_VERSION: ${CUDA_VERSION:-cu124}
 
 x-web-build: &web-build
   context: ./frontend
@@ -73,7 +68,7 @@ services:
 
   # ── MinIO (S3-compatible, optional — skip if using real S3) ─────────────────
   minio:
-    image: quay.io/minio/minio:latest
+    image: pgsty/silo:RELEASE.2026-10-18T00-00-00Z
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
@@ -93,7 +88,7 @@ services:
 
   # ── MinIO bucket init ────────────────────────────────────────────────────────
   minio-init:
-    image: quay.io/minio/mc:latest
+    image: pgsty/mc:RELEASE.2026-09-16T00-00-00Z
     depends_on:
       minio:
         condition: service_healthy
@@ -152,7 +147,6 @@ services:
         condition: service_healthy
     volumes:
       - ${MINERU_MODELS_HOST_PATH:-./backend/mineru-models}:/opt/mineru-models
-      - ${MINERU_CONFIG_HOST_PATH:-./backend/mineru.json}:/root/mineru.json:ro
     command: celery -A app.workers.parse_worker.celery_app worker -Q parse_cpu -c ${CPU_WORKER_CONCURRENCY:-1} --loglevel=info
 
   # ── Celery Worker (Office preview jobs) ─────────────────────────────────────
@@ -177,7 +171,6 @@ services:
         condition: service_healthy
     volumes:
       - ${MINERU_MODELS_HOST_PATH:-./backend/mineru-models}:/opt/mineru-models
-      - ${MINERU_CONFIG_HOST_PATH:-./backend/mineru.json}:/root/mineru.json:ro
     command: celery -A app.workers.parse_worker.celery_app worker -Q preview -c ${PREVIEW_WORKER_CONCURRENCY:-2} --loglevel=info
 
   # ── MinerU API — persistent GPU parser service ───────────────────────────────
@@ -194,16 +187,17 @@ services:
       HUGGINGFACE_HUB_CACHE: "/opt/mineru-models/huggingface/hub"
       TRANSFORMERS_CACHE: "/opt/mineru-models/huggingface/hub"
       MINERU_MODEL_SOURCE: "local"
+      MINERU_MODEL_SMALL_BACKEND: "torch"
+      MINERU_MODEL_VLM_ENGINE: "vllm"
       HF_HUB_OFFLINE: "${HF_HUB_OFFLINE:-1}"
       TRANSFORMERS_OFFLINE: "${TRANSFORMERS_OFFLINE:-1}"
     volumes:
-      - ${MINERU_MODELS_HOST_PATH:-./backend/mineru-models}:/opt/mineru-models:ro
-      - ${MINERU_CONFIG_HOST_PATH:-./backend/mineru.json}:/root/mineru.json:ro
+      - ${MINERU_MODELS_HOST_PATH:-./backend/mineru-models}:/opt/mineru-models
     command:
       - /bin/sh
       - -c
       - |
-        set -- --host 0.0.0.0 --port "${MINERU_API_PORT:-8000}" --tier standard
+        set -- --host 0.0.0.0 --port "${MINERU_API_PORT:-8000}" --tier advanced
         if [ "$${MINERU_ENABLE_VLM_PRELOAD:-false}" = "true" ]; then set -- "$@" --preload-models; fi
         exec python3 -m mineru.kit.main api-server "$@"
     healthcheck:
@@ -239,6 +233,8 @@ services:
       HUGGINGFACE_HUB_CACHE: "/opt/mineru-models/huggingface/hub"
       TRANSFORMERS_CACHE: "/opt/mineru-models/huggingface/hub"
       MINERU_MODEL_SOURCE: "local"
+      MINERU_MODEL_SMALL_BACKEND: "torch"
+      MINERU_MODEL_VLM_ENGINE: "vllm"
       HF_HUB_OFFLINE: "${HF_HUB_OFFLINE:-1}"
       TRANSFORMERS_OFFLINE: "${TRANSFORMERS_OFFLINE:-1}"
       GPU_WORKER_DEVICES: "${GPU_WORKER_DEVICES:-}"
@@ -253,8 +249,7 @@ services:
       mineru-api-gpu:
         condition: service_healthy
     volumes:
-      - ${MINERU_MODELS_HOST_PATH:-./backend/mineru-models}:/opt/mineru-models:ro
-      - ${MINERU_CONFIG_HOST_PATH:-./backend/mineru.json}:/root/mineru.json:ro
+      - ${MINERU_MODELS_HOST_PATH:-./backend/mineru-models}:/opt/mineru-models
     command: /app/scripts/start-gpu-worker.sh
     deploy:
       resources:

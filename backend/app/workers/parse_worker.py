@@ -20,7 +20,11 @@ from app.services.official_result_exports import (
     normalize_extra_formats,
     render_extra_format_files,
 )
-from app.services.mineru_compat import build_mineru_command, extract_mineru_zip
+from app.services.mineru_compat import (
+    build_mineru_command,
+    extract_mineru_zip,
+    is_transient_derived_ocr_model_error,
+)
 from app.services.preview_alignment import build_page_map_file
 
 from app.core.config import settings
@@ -262,90 +266,110 @@ def _run_parse(self, task_id: str, input_s3_key: str, output_s3_prefix: str, con
                     log_cmd[key_index] = "<redacted>"
             logger.info("MinerU command", cmd=shlex.join(log_cmd), task_id=task_id)
 
-            process = subprocess.Popen(
-                cmd,
-                start_new_session=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                bufsize=1,
-            )
-            previous_signal_handlers = {}
+            def run_parse_command():
+                process = subprocess.Popen(
+                    cmd,
+                    start_new_session=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    bufsize=1,
+                )
+                previous_signal_handlers = {}
 
-            def handle_parse_signal(signum, _frame):
-                terminate_process(process)
-                raise RuntimeError(f"Parse task terminated by signal {signum}")
+                def handle_parse_signal(signum, _frame):
+                    terminate_process(process)
+                    raise RuntimeError(f"Parse task terminated by signal {signum}")
 
-            for signum in (signal.SIGTERM, signal.SIGINT):
-                previous_signal_handlers[signum] = signal.getsignal(signum)
-                signal.signal(signum, handle_parse_signal)
+                for signum in (signal.SIGTERM, signal.SIGINT):
+                    previous_signal_handlers[signum] = signal.getsignal(signum)
+                    signal.signal(signum, handle_parse_signal)
 
-            stdout_lines: list[str] = []
-            stderr_lines: list[str] = []
+                stdout_lines: list[str] = []
+                stderr_lines: list[str] = []
 
-            def stream_process_output(pipe, target: list[str], stream_name: str):
-                if pipe is None:
-                    return
-                try:
-                    for line in iter(pipe.readline, ""):
-                        target.append(line)
-                        text = line.rstrip()
-                        if text:
-                            log = logger.warning if stream_name == "stderr" else logger.info
-                            log("MinerU output", task_id=task_id, stream=stream_name, output=text)
-                finally:
+                def stream_process_output(pipe, target: list[str], stream_name: str):
+                    if pipe is None:
+                        return
                     try:
-                        pipe.close()
-                    except Exception:
-                        pass
+                        for line in iter(pipe.readline, ""):
+                            target.append(line)
+                            text = line.rstrip()
+                            if text:
+                                log = logger.warning if stream_name == "stderr" else logger.info
+                                log("MinerU output", task_id=task_id, stream=stream_name, output=text)
+                    finally:
+                        try:
+                            pipe.close()
+                        except Exception:
+                            pass
 
-            stdout_thread = threading.Thread(
-                target=stream_process_output,
-                args=(process.stdout, stdout_lines, "stdout"),
-                daemon=True,
-            )
-            stderr_thread = threading.Thread(
-                target=stream_process_output,
-                args=(process.stderr, stderr_lines, "stderr"),
-                daemon=True,
-            )
-            stdout_thread.start()
-            stderr_thread.start()
+                stdout_thread = threading.Thread(
+                    target=stream_process_output,
+                    args=(process.stdout, stdout_lines, "stdout"),
+                    daemon=True,
+                )
+                stderr_thread = threading.Thread(
+                    target=stream_process_output,
+                    args=(process.stderr, stderr_lines, "stderr"),
+                    daemon=True,
+                )
+                stdout_thread.start()
+                stderr_thread.start()
 
-            stdout, stderr = "", ""
-            started = time.monotonic()
-            last_heartbeat = 0.0
-            parse_timeout_seconds = max(int(settings.MINERU_PARSE_TIMEOUT_SECONDS), 30)
-            try:
-                while True:
-                    if process.poll() is not None:
-                        break
-                    now_monotonic = time.monotonic()
-                    if now_monotonic - started > parse_timeout_seconds:
-                        terminate_process(process)
-                        raise TimeoutError(f"MinerU parsing timed out after {parse_timeout_seconds} seconds")
-                    if now_monotonic - last_heartbeat >= settings.TASK_HEARTBEAT_INTERVAL_SECONDS:
-                        if not heartbeat(progress=30):
+                stdout, stderr = "", ""
+                started = time.monotonic()
+                last_heartbeat = 0.0
+                parse_timeout_seconds = max(int(settings.MINERU_PARSE_TIMEOUT_SECONDS), 30)
+                try:
+                    while True:
+                        if process.poll() is not None:
+                            break
+                        now_monotonic = time.monotonic()
+                        if now_monotonic - started > parse_timeout_seconds:
                             terminate_process(process)
-                            raise RuntimeError("Parse task was stopped or superseded")
-                        last_heartbeat = now_monotonic
+                            raise TimeoutError(f"MinerU parsing timed out after {parse_timeout_seconds} seconds")
+                        if now_monotonic - last_heartbeat >= settings.TASK_HEARTBEAT_INTERVAL_SECONDS:
+                            if not heartbeat(progress=30):
+                                terminate_process(process)
+                                raise RuntimeError("Parse task was stopped or superseded")
+                            last_heartbeat = now_monotonic
+                        time.sleep(1)
+                finally:
+                    stdout_thread.join(timeout=5)
+                    stderr_thread.join(timeout=5)
+                    stdout = "".join(stdout_lines)
+                    stderr = "".join(stderr_lines)
+                    for signum, previous_handler in previous_signal_handlers.items():
+                        signal.signal(signum, previous_handler)
+
+                return process.returncode, stdout, stderr
+
+            for command_attempt in range(2):
+                returncode, stdout, stderr = run_parse_command()
+                if stdout:
+                    logger.info("MinerU stdout", task_id=task_id, output=_summarize_process_output(stdout))
+                if stderr:
+                    logger.warning("MinerU stderr", task_id=task_id, output=_summarize_process_output(stderr))
+                if returncode == 0:
+                    break
+                if (
+                    command_attempt == 0
+                    and is_transient_derived_ocr_model_error(stderr)
+                    and task_can_run()
+                ):
+                    logger.warning("Retrying after generated OCR model became visible", task_id=task_id)
+                    for entry in Path(output_dir).iterdir():
+                        if entry.is_dir():
+                            shutil.rmtree(entry)
+                        else:
+                            entry.unlink()
                     time.sleep(1)
-            finally:
-                stdout_thread.join(timeout=5)
-                stderr_thread.join(timeout=5)
-                stdout = "".join(stdout_lines)
-                stderr = "".join(stderr_lines)
-                for signum, previous_handler in previous_signal_handlers.items():
-                    signal.signal(signum, previous_handler)
-
-            # Log MinerU output for debugging (especially image parsing issues)
-            if stdout:
-                logger.info("MinerU stdout", task_id=task_id, output=_summarize_process_output(stdout))
-            if stderr:
-                logger.warning("MinerU stderr", task_id=task_id, output=_summarize_process_output(stderr))
-
-            if process.returncode != 0:
-                raise RuntimeError(f"MinerU error (exit {process.returncode}): {_summarize_process_output(stderr, head=2400, tail=3600)}")
+                    continue
+                raise RuntimeError(
+                    f"MinerU error (exit {returncode}): "
+                    f"{_summarize_process_output(stderr, head=2400, tail=3600)}"
+                )
 
             extract_mineru_zip(output_dir, Path(input_s3_key).stem)
 

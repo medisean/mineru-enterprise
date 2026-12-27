@@ -6,6 +6,7 @@ import pytest
 from app.services.mineru_compat import (
     build_mineru_command,
     extract_mineru_zip,
+    is_transient_derived_ocr_model_error,
     normalize_mineru_tier,
 )
 
@@ -57,7 +58,7 @@ def test_extracts_and_normalizes_mineru_4_zip(tmp_path: Path):
     archive = output_dir / "report.zip"
     with ZipFile(archive, "w") as result_zip:
         result_zip.writestr("markdown.md", "# Report")
-        result_zip.writestr("middle_json.json", '{"schema_version":"2.0"}')
+        result_zip.writestr("middle_json.json", '{"schema_version":"2.1"}')
         result_zip.writestr("structured_content.json", '{"content": []}')
         result_zip.writestr("images/figure.png", b"png")
 
@@ -68,6 +69,7 @@ def test_extracts_and_normalizes_mineru_4_zip(tmp_path: Path):
     assert (output_dir / "full.md").read_text() == "# Report"
     assert (output_dir / "report_middle.json").exists()
     assert (output_dir / "layout.json").exists()
+    assert '"schema_version":"2.1"' in (output_dir / "layout.json").read_text()
     assert (output_dir / "report_content_list.json").exists()
     assert (output_dir / "content_list.json").exists()
     assert (output_dir / "images/figure.png").read_bytes() == b"png"
@@ -80,3 +82,9 @@ def test_rejects_unsafe_result_zip(tmp_path: Path):
 
     with pytest.raises(RuntimeError, match="Unsafe path"):
         extract_mineru_zip(str(tmp_path), "result")
+
+
+def test_only_retries_missing_generated_ocr_model():
+    error = "NO_SUCHFILE : Load model from /models/.derived/ocr-rec/cache.onnx failed. File doesn't exist"
+    assert is_transient_derived_ocr_model_error(error)
+    assert not is_transient_derived_ocr_model_error(error.replace(".derived/ocr-rec/", "Layout/"))

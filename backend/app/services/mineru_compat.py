@@ -22,6 +22,15 @@ OFFICE_EXTENSIONS = {".doc", ".docx", ".ppt", ".pptx", ".xls", ".xlsx"}
 HTML_EXTENSIONS = {".html", ".htm"}
 
 
+def is_transient_derived_ocr_model_error(stderr: str) -> bool:
+    """Recognize first-use OCR model visibility failures on mounted model stores."""
+    return (
+        "NO_SUCHFILE" in stderr
+        and ".derived/ocr-rec/" in stderr
+        and "File doesn't exist" in stderr
+    )
+
+
 def normalize_mineru_tier(backend: str, default_backend: str = "pipeline") -> str:
     """Map a legacy backend name or current tier to a MinerU 4.x tier."""
     value = (backend or default_backend or "pipeline").strip().lower()

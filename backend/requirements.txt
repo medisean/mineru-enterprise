@@ -1,5 +1,5 @@
 # Web Framework
-fastapi==0.115.2
+fastapi==0.162.2
 uvicorn[standard]==0.30.6
 
 # Database
@@ -18,7 +18,7 @@ python-multipart==0.0.18
 
 # Task Queue
 celery==5.4.0
-redis==5.1.1
+redis==6.4.0
 
 # File Storage (S3 compatible)
 boto3==1.35.36

@@ -11,31 +11,31 @@ A self-hosted document processing application built around the [MinerU](https://
 ## What this repository provides
 
 - **Parsing jobs:** Upload PDFs, common images, and Office files; create jobs in batches; track, cancel, retry, preview, and download results. Celery and Redis run the queue.
-- **MinerU runtime:** CPU and GPU worker dependencies are pinned to **MinerU 4.0.10**. The backend accepts `flash`, `basic`, `standard`, and `advanced`, plus legacy names such as `pipeline`, `hybrid`, and `vlm`.
+- **MinerU runtime:** CPU and GPU worker dependencies are pinned to **MinerU 4.5.6**. The backend accepts `flash`, `basic`, `standard`, and `advanced`, plus legacy names such as `pipeline`, `hybrid`, and `vlm`.
 - **Review UI:** The Next.js task detail page shows the source document beside the Markdown result. The admin UI provides job history and statistics.
-- **Identity and storage:** Local accounts, optional OIDC/LDAP/WeCom/DingTalk sign-in, and presigned uploads to S3-compatible storage such as MinIO.
+- **Identity and storage:** Local accounts, optional OIDC/LDAP/WeCom/DingTalk sign-in, and presigned uploads to S3-compatible storage. The local Compose profile uses Silo, a MinIO-compatible server.
 - **Deployment:** Docker Compose runs Next.js, FastAPI, PostgreSQL, Redis, MinIO, Nginx, and the workers. An NVIDIA GPU profile is available.
 
 ## Comparison with upstream MinerU
 
-“Upstream” here means the [open-source MinerU 4.0.10 repository](https://github.com/opendatalab/MinerU/tree/mineru-4.0.10-released), not the MinerU cloud service. Upstream already has a WebUI, a self-hosted V1 API, batch parsing, and Docker deployment. This project adds an application layer for team accounts, persistent jobs, and object storage. Sources: [upstream README](https://github.com/opendatalab/MinerU/blob/mineru-4.0.10-released/README.md) and [4.0.10 release notes](https://github.com/opendatalab/MinerU/releases/tag/mineru-4.0.10-released).
+“Upstream” here means the [open-source MinerU 4.5.6 repository](https://github.com/opendatalab/MinerU/tree/mineru-4.5.6-released), not the MinerU cloud service. Upstream already has a WebUI, a self-hosted V1 API, batch parsing, and Docker deployment. This project adds an application layer for team accounts, persistent jobs, and object storage. Sources: [upstream README](https://github.com/opendatalab/MinerU/blob/mineru-4.5.6-released/README.md) and [4.5.6 release notes](https://github.com/opendatalab/MinerU/releases/tag/mineru-4.5.6-released).
 
-The 4.0.10 release fixes UUID generation in the upstream WebUI on non-secure HTTP origins. This project has a separate Next.js UI, so that particular WebUI fix does not directly change its frontend.
+MinerU 4.5.6 updates Middle JSON to 2.1 so visual blocks can include attached captions and footnotes in their top-level bounds. This project uses the version-matched `mineru-kit parse` client for remote parsing and retains the upstream result files.
 
-| Capability | Upstream MinerU 4.0.10 | MinerU Enterprise |
+| Capability | Upstream MinerU 4.5.6 | MinerU Enterprise |
 |---|---|---|
-| Parser | MinerU 4.0.10 | Workers invoke the same-version `mineru-kit parse` CLI |
+| Parser | MinerU 4.5.6 | Workers invoke the same-version `mineru-kit parse` CLI |
 | Inputs | PDF, images, Office, OpenDocument, RTF, EPUB, OFD, HTML/MHTML, CSV/TSV, and more | The Web uploader accepts PDF, images, DOCX, PPTX, and XLSX. Backend endpoints also accept older Office formats and HTML. MHTML, EPUB, OFD, and CSV/TSV are not wired into upload |
 | Quality tiers | `flash` / `basic` / `standard` / `advanced` | Backend accepts all four. The Web UI offers Pipeline (mapped to `basic`) and VLM (mapped to `advanced`). Office and HTML are routed to `flash` |
 | Outputs | Shared document model with Markdown, HTML, LaTeX, DOCX, EPUB, PDF, and structured export targets, depending on interface | Jobs retain MinerU results and expose Markdown/JSON. Optional HTML, DOCX, and LaTeX files are simple conversions from Markdown, not equivalent to upstream's corresponding renderers |
 | Web interface | Gradio WebUI | Next.js upload, job list, side-by-side source/result preview, and administration |
-| API | V1 `/v1/*` service, SDK, Router | Project-specific `/api/v1/*` and `/api/v4/extract/*` routes, plus legacy-style `/tasks` and `/file_parse` endpoints. **The upstream 4.0 `/v1/*` protocol is not implemented** |
+| API | V1 `/v1/*` service, SDK, Router | Project-specific `/api/v1/*` and `/api/v4/extract/*` routes, plus legacy-style `/tasks` and `/file_parse` endpoints. **The upstream `/v1/*` protocol is not implemented** |
 | Document library | Search, caching, page/block locators, and continuation | Upstream doclib is not integrated; this application stores jobs and result files |
 | Team features | Open-source CLI, service, and WebUI | Accounts, roles, admin UI, API tokens, optional SSO, and an organization data model |
 | Jobs and storage | Stateless batch conversion, V1 jobs, local document library | Celery queue, job history, WebSocket progress, S3-compatible object storage |
 | Deployment | Local and Docker options | Compose application stack with optional CPU/GPU workers |
 
-**Parameter boundary:** The worker passes tier, OCR mode, PDF page ranges, and image-analysis selection to the MinerU 4.0 CLI. The UI and API still accept language, formula, and table switches, but the current worker does not map those fields to independent 4.0 CLI options. Do not rely on those switches to change parsing behavior.
+**Parameter boundary:** The worker passes tier, OCR mode, PDF page ranges, and image-analysis selection to the MinerU 4.5 CLI. The UI and API still accept language, formula, and table switches, but the current worker does not map those fields to independent 4.5 CLI options. Do not rely on those switches to change parsing behavior.
 
 ## Quick start
 
@@ -76,10 +76,12 @@ docker compose --profile minio --profile proxy run --rm worker \
 
 # Local llama.cpp VLM: for Standard / Advanced
 docker compose --profile minio --profile proxy run --rm worker \
-  mineru-kit models download MinerU2.5-Pro-2605-1.2B-GGUF --source modelscope
+  mineru-kit models download --tier standard --small-backend onnx --vlm-engine llama-cpp --source modelscope
 ```
 
-See [upstream model configuration](https://github.com/opendatalab/MinerU/blob/mineru-4.0.10-released/docs/en/usage/model_source.md) for other sources such as Hugging Face. GPU deployments need weights appropriate for the selected inference engine; the GGUF example above is for local llama.cpp.
+See [upstream model configuration](https://github.com/opendatalab/MinerU/blob/mineru-4.5.6-released/docs/en/usage/model_source.md) for other sources such as Hugging Face. GPU deployments use Torch and vLLM, so download their model bundle into the writable model mount before starting the GPU services: `mineru-kit models download --tier standard --small-backend torch --vlm-engine vllm --source modelscope`. The VLM example above is for local llama.cpp.
+
+When upgrading an existing deployment, rebuild both worker images and the persistent MinerU API service together. Remote parsing requires matching MinerU client and server versions. In 4.5.6, Middle JSON 2.1 changes the meaning of visual blocks’ top-level `bbox`; clients cropping the body alone should use `block.body.bbox`. The GPU API service now starts with an `advanced` tier ceiling so VLM requests remain available. For custom model settings, put `config.yaml` in `MINERU_MODELS_HOST_PATH`; MinerU reads it from `/opt/mineru-models/config.yaml`. Verify the required models with `mineru-kit models verify --tier standard` before accepting jobs.
 
 ### 4. Submit a job
 
@@ -96,7 +98,7 @@ Browser ──> Next.js / Nginx ──> FastAPI ──> PostgreSQL
                                                          └── mounted model directory
 ```
 
-FastAPI creates a job, the worker reads its source from object storage, invokes the MinerU 4.0.10 CLI, and writes results back to object storage. WebSocket updates job progress. The detail page loads previews and result download URLs.
+FastAPI creates a job, the worker reads its source from object storage, invokes the MinerU 4.5.6 CLI, and writes results back to object storage. WebSocket updates job progress. The detail page loads previews and result download URLs.
 
 ## API entry points
 
@@ -110,7 +112,7 @@ FastAPI creates a job, the worker reads its source from object storage, invokes 
 | `POST /api/v1/tasks/batch/upload-urls`, `POST /api/v1/tasks/batch/tasks` | Prepare and create batch jobs |
 | `POST /file_parse`, `POST /tasks` | Legacy-style compatibility endpoints |
 
-The compatibility endpoints support existing clients; they do not implement upstream MinerU 4.0's V1 contract. See [`.env.example`](.env.example) for configuration and [`scripts/build-images.sh`](scripts/build-images.sh) for per-service image builds.
+The compatibility endpoints support existing clients; they do not implement upstream MinerU's V1 contract. See [`.env.example`](.env.example) for configuration and [`scripts/build-images.sh`](scripts/build-images.sh) for per-service image builds.
 
 ## Developer map
 
@@ -123,4 +125,4 @@ When changing parser behavior, review both the CLI option mapping in `mineru_com
 
 ## Local verification
 
-MinerU 4.0.10 was checked on an ARM64 CPU host: the ONNX Basic model bundle and GGUF VLM bundle verified successfully, and Advanced parsed a one-page PDF. That VLM sample took about 48 seconds without CUDA. This records a local path, not a throughput guarantee or GPU-image verification.
+MinerU 4.5.6 was checked on a local ARM64 CPU host: the ONNX and GGUF bundles verified, a Basic PDF job completed after one retry for a first-use OCR cache visibility error, and an Advanced PDF job completed with Middle JSON schema 2.1. Backend tests passed (13/13). The GPU profile requires an NVIDIA host for a runtime parse check.
