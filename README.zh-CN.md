@@ -63,6 +63,8 @@ docker compose --profile minio --profile proxy up -d --build
 
 访问 `http://localhost`。前端直连端口为 `3000`，API 直连端口为 `8000`，MinIO 控制台为 `9001`。本地开发如需 FastAPI 文档，可在 `.env` 中设 `DEBUG=true` 后重启 API，再访问 `http://localhost/api/docs`。
 
+若直接访问 `http://localhost:3000`，需在 `.env` 中设置 `NEXT_PUBLIC_API_URL=http://localhost:8000`，再运行 `docker compose up -d --no-build web` 应用配置。API 地址留空适用于通过反向代理访问的同源部署。
+
 也可使用 `bash scripts/start.sh dev`；GPU 服务器使用 `bash scripts/start.sh gpu`，需 NVIDIA 驱动和 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html)。
 
 ### 3. 准备本地模型
@@ -126,3 +128,5 @@ API 创建任务后，Worker 从对象存储读取源文件，调用 MinerU 4.5.
 ## 运行记录
 
 本地 ARM64 CPU 环境已验证 MinerU 4.5.6：ONNX 与 GGUF 模型校验通过；Basic PDF 任务遇到首次使用 OCR 缓存可见性问题后自动重试并完成；Advanced PDF 任务完成，返回 Middle JSON 2.1。后端测试 13/13 通过。GPU 运行时解析仍需在 NVIDIA 主机上验证。
+
+前端浏览器回归已通过：注册与自动登录、退出后重新登录、Pipeline 与 VLM 的 PDF 上传解析、任务状态更新、PDF 原文与 Markdown 预览、收藏列表及结果 ZIP 下载。下载文件完整性及 Markdown 内容已核对；本地 CPU 的 VLM 单页示例耗时约 47 秒。

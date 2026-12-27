@@ -63,6 +63,8 @@ docker compose --profile minio --profile proxy up -d --build
 
 Open `http://localhost`. Direct ports are `3000` for the frontend, `8000` for the API, and `9001` for the MinIO console. To expose FastAPI's interactive docs locally, set `DEBUG=true` in `.env`, restart the API, and open `http://localhost/api/docs`.
 
+For direct access at `http://localhost:3000`, set `NEXT_PUBLIC_API_URL=http://localhost:8000` in `.env`, then run `docker compose up -d --no-build web` to apply it. Leave the API URL empty for same-origin deployments behind the reverse proxy.
+
 `bash scripts/start.sh dev` starts the development profile. On an NVIDIA host, `bash scripts/start.sh gpu` enables the GPU profile; it requires an NVIDIA driver and [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html).
 
 ### 3. Download local models
@@ -126,3 +128,5 @@ When changing parser behavior, review both the CLI option mapping in `mineru_com
 ## Local verification
 
 MinerU 4.5.6 was checked on a local ARM64 CPU host: the ONNX and GGUF bundles verified, a Basic PDF job completed after one retry for a first-use OCR cache visibility error, and an Advanced PDF job completed with Middle JSON schema 2.1. Backend tests passed (13/13). The GPU profile requires an NVIDIA host for a runtime parse check.
+
+Frontend browser checks passed for registration and automatic login, logout and login, PDF upload and parsing with Pipeline and VLM, task status updates, PDF and Markdown previews, favorites, and result ZIP download. The downloaded ZIP integrity and Markdown content were checked. The local CPU VLM sample took about 47 seconds for one page.
