@@ -74,6 +74,7 @@ class Settings(BaseSettings):
     MINERU_SERVER_URL: str = ""                # persistent MinerU 4.x V1 API base URL
     MINERU_API_URL: str = ""                   # optional MinerU 4.x V1 API base URL
     MINERU_API_KEY: str = ""                   # optional key for a protected MinerU V1 API
+    MINERU_V1_URL: str = "http://mineru-api:8000"  # official API gateway upstream (not the Enterprise API)
     MINERU_DEVICE: str = "cpu"                 # cpu | cuda | mps
     MINERU_OUTPUT_FORMAT: str = "markdown"     # markdown | json | both
 

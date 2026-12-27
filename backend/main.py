@@ -13,6 +13,7 @@ from app.api.v1.router import api_router
 from app.api.v1.endpoints.extract import router as extract_router
 from app.api.v1.endpoints.agent import router as agent_router
 from app.api.v1.endpoints.official import router as official_router
+from app.api.v1.endpoints.mineru_v1 import router as mineru_v1_router
 
 
 @asynccontextmanager
@@ -65,6 +66,7 @@ app.include_router(api_router, prefix="/api/v1")
 
 # MinerU official compatible APIs — mounted at their own prefixes
 app.include_router(official_router)  # /tasks, /tasks/{task_id}, /tasks/{task_id}/result, /file_parse
+app.include_router(mineru_v1_router)  # Complete official /v1/* contract, served by the pinned MinerU runtime
 app.include_router(extract_router)   # /api/v4/extract/...
 app.include_router(agent_router)     # /api/v1/agent/...
 

@@ -106,6 +106,8 @@ def _parse_page_range(start_page_id: int, end_page_id: int) -> Optional[str]:
 
 
 def _parse_method_to_ocr(parse_method: str) -> Optional[bool]:
+    if parse_method not in {"auto", "txt", "ocr"}:
+        raise HTTPException(422, "parse_method must be auto, txt, or ocr")
     if parse_method == "ocr":
         return True
     if parse_method == "txt":
@@ -172,6 +174,7 @@ async def _save_upload_as_task(
     return_model_output: bool,
     return_content_list: bool,
     return_images: bool,
+    server_url: str | None = None,
 ) -> ParseTask:
     filename = upload.filename or f"upload-{uuid.uuid4()}.pdf"
     ext = _ext(filename)
@@ -217,6 +220,7 @@ async def _save_upload_as_task(
         "enable_formula": formula_enable,
         "enable_table": table_enable,
         "image_analysis": image_analysis,
+        "server_url": server_url,
         "page_ranges": task.page_ranges,
         "return_md": return_md,
         "return_middle_json": return_middle_json,
@@ -254,6 +258,8 @@ def _download_json_text(key: Optional[str]) -> Optional[str]:
 
 
 def _build_results(task: ParseTask, *, return_md: bool, return_middle_json: bool, return_model_output: bool, return_content_list: bool, return_images: bool) -> dict:
+    if return_model_output:
+        raise HTTPException(422, "MinerU 4.5.6 does not export legacy model_output; use middle_json")
     objects = storage_service.list_objects(task.output_s3_prefix or "")
     stem = Path(task.original_filename).stem
     data: dict = {}
@@ -262,8 +268,6 @@ def _build_results(task: ParseTask, *, return_md: bool, return_middle_json: bool
         data["md_content"] = _download_text(_find_result_key(objects, (".md",), stem))
     if return_middle_json:
         data["middle_json"] = _download_json_text(_find_result_key(objects, ("_middle.json", "middle.json"), stem))
-    if return_model_output:
-        data["model_output"] = _download_json_text(_find_result_key(objects, ("_model.json", "model.json"), stem))
     if return_content_list:
         data["content_list"] = _download_json_text(_find_result_key(objects, ("_content_list.json", "content_list.json"), stem))
     if return_images:
@@ -322,11 +326,21 @@ async def _submit_tasks(
     return_images: bool,
     start_page_id: int,
     end_page_id: int,
+    server_url: str | None = None,
 ) -> list[ParseTask]:
+    _parse_method_to_ocr(parse_method)
+    if start_page_id < 0 or end_page_id < start_page_id:
+        raise HTTPException(422, "Page IDs must satisfy 0 <= start_page_id <= end_page_id")
+    if return_model_output:
+        raise HTTPException(422, "MinerU 4.5.6 default ZIP does not export legacy model_output; use middle_json")
+    if any(lang for lang in lang_list):
+        raise HTTPException(422, "MinerU 4.5.6 detects language automatically; omit lang_list")
+    if not formula_enable or not table_enable:
+        raise HTTPException(422, "MinerU 4.5.6 handles formulas/tables automatically; disabling them is unsupported")
     if not files:
         raise HTTPException(status_code=400, detail="No files uploaded")
     user = await _get_or_create_official_user(db)
-    lang = lang_list[0] if lang_list else "ch"
+    lang = ""
     backend = _normalize_backend(backend)
     tasks = []
     for upload in files:
@@ -335,6 +349,7 @@ async def _submit_tasks(
             user,
             db,
             backend=backend,
+            server_url=server_url,
             parse_method=parse_method,
             lang=lang,
             formula_enable=formula_enable,
@@ -355,7 +370,7 @@ async def _submit_tasks(
 async def official_submit_task(
     request: Request,
     files: Annotated[list[UploadFile], File(description="Upload PDF, image, DOCX, PPTX, or XLSX files for parsing")],
-    lang_list: Annotated[list[str], Form()] = ["ch"],
+    lang_list: Annotated[list[str], Form()] = [],
     backend: Annotated[str, Form()] = "",
     parse_method: Annotated[str, Form()] = "auto",
     formula_enable: Annotated[bool, Form()] = True,
@@ -373,12 +388,15 @@ async def official_submit_task(
     end_page_id: Annotated[int, Form()] = 99999,
     db: AsyncSession = Depends(get_db),
 ):
+    if response_format_zip or return_original_file:
+        raise HTTPException(422, "Use /file_parse for synchronous ZIP/original-file responses, or /v1/tasks for the current protocol")
     tasks = await _submit_tasks(
         request,
         files,
         db,
         lang_list=lang_list,
         backend=backend,
+        server_url=server_url,
         parse_method=parse_method,
         formula_enable=formula_enable,
         table_enable=table_enable,
@@ -455,7 +473,7 @@ async def official_get_task_result(
 async def official_file_parse(
     request: Request,
     files: Annotated[list[UploadFile], File(description="Upload PDF, image, DOCX, PPTX, or XLSX files for parsing")],
-    lang_list: Annotated[list[str], Form()] = ["ch"],
+    lang_list: Annotated[list[str], Form()] = [],
     backend: Annotated[str, Form()] = "",
     parse_method: Annotated[str, Form()] = "auto",
     formula_enable: Annotated[bool, Form()] = True,
@@ -479,6 +497,7 @@ async def official_file_parse(
         db,
         lang_list=lang_list,
         backend=backend,
+        server_url=server_url,
         parse_method=parse_method,
         formula_enable=formula_enable,
         table_enable=table_enable,

@@ -173,6 +173,33 @@ services:
       - ${MINERU_MODELS_HOST_PATH:-./backend/mineru-models}:/opt/mineru-models
     command: celery -A app.workers.parse_worker.celery_app worker -Q preview -c ${PREVIEW_WORKER_CONCURRENCY:-2} --loglevel=info
 
+  # Official V1 CPU API: the gateway streams /v1/* to this unmodified runtime.
+  mineru-api:
+    image: ${IMAGE_REPOSITORY:-mineru-enterprise}/worker:${IMAGE_TAG:-latest}
+    build: *worker-build
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      MINERU_DEVICE: "cpu"
+      # Only reachable on the Compose network; trust the gateway's HTTPS scheme.
+      FORWARDED_ALLOW_IPS: "*"
+      MINERU_HOME: "/opt/mineru-models"
+      MINERU_MODEL_SOURCE: "local"
+      MINERU_MODEL_SMALL_BACKEND: "onnx"
+      MINERU_MODEL_VLM_ENGINE: "llama-cpp"
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+    volumes:
+      - ${MINERU_MODELS_HOST_PATH:-./backend/mineru-models}:/opt/mineru-models
+      - mineru_api_data:/var/lib/mineru-api
+    command: ["/bin/sh", "/app/scripts/start-official-api.sh"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:$${MINERU_API_PORT:-8000}/v1/health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+
   # ── MinerU API — persistent GPU parser service ───────────────────────────────
   mineru-api-gpu:
     image: ${IMAGE_REPOSITORY:-mineru-enterprise}/worker-gpu:${IMAGE_TAG:-latest}
@@ -181,6 +208,7 @@ services:
     env_file: .env
     environment:
       MINERU_DEVICE: "cuda"
+      FORWARDED_ALLOW_IPS: "*"
       MINERU_HOME: "/opt/mineru-models"
       NVIDIA_VISIBLE_DEVICES: "${NVIDIA_VISIBLE_DEVICES:-all}"
       HF_HOME: "/opt/mineru-models/huggingface"
@@ -193,13 +221,8 @@ services:
       TRANSFORMERS_OFFLINE: "${TRANSFORMERS_OFFLINE:-1}"
     volumes:
       - ${MINERU_MODELS_HOST_PATH:-./backend/mineru-models}:/opt/mineru-models
-    command:
-      - /bin/sh
-      - -c
-      - |
-        set -- --host 0.0.0.0 --port "${MINERU_API_PORT:-8000}" --tier advanced
-        if [ "$${MINERU_ENABLE_VLM_PRELOAD:-false}" = "true" ]; then set -- "$@" --preload-models; fi
-        exec python3 -m mineru.kit.main api-server "$@"
+      - mineru_api_gpu_data:/var/lib/mineru-api
+    command: ["/bin/sh", "/app/scripts/start-official-api.sh"]
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:${MINERU_API_PORT:-8000}/v1/health >/dev/null || exit 1"]
       interval: 15s
@@ -333,6 +356,9 @@ services:
     profiles: ["production", "proxy"]
 
 volumes:
+  mineru_api_data:
+  mineru_api_gpu_data:
+  mineru_api_local_data:
   postgres_data:
   redis_data:
   minio_data:

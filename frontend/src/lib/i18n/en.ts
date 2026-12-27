@@ -60,7 +60,7 @@ export const en: Record<string, string> = {
   "upload.ocrLabel": "OCR Text Recognition",
   "upload.ocrAuto": "Auto Detect",
   "upload.ocrOn": "Force On",
-  "upload.ocrOff": "Off",
+  "upload.ocrOff": "Prefer text layer",
   "upload.formulaLabel": "Formula Recognition",
   "upload.tableLabel": "Table Recognition",
   "upload.pageRanges": "Page Ranges",

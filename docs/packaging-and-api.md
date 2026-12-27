@@ -1,5 +1,7 @@
 # MinerU Enterprise — 打包部署 & API 调用指南
 
+官方 MinerU 4.5.6 `/v1/*` 的完整参数和逐项测试请见 [官方 V1 API 指南](mineru-v1-api.md)。本文后面的 `/api/v4/*`、Agent 和旧式路由为历史兼容接口。
+
 ---
 
 ## 一、项目打包

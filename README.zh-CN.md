@@ -29,7 +29,7 @@ MinerU 4.5.6 将 Middle JSON 升至 2.1，视觉块的顶层坐标现在可包�
 | 解析档位 | `flash` / `basic` / `standard` / `advanced` | 后端接受四档；当前 Web 界面提供 Pipeline（映射 `basic`）和 VLM（映射 `advanced`）。Office/HTML 在 Worker 中使用 `flash` |
 | 输出 | 统一文档模型，按接口导出 Markdown、HTML、LaTeX、DOCX、EPUB、PDF、结构化内容等 | 任务保存 MinerU 解析结果并提供 Markdown/JSON；可从 Markdown 生成简易 HTML、DOCX、LaTeX，保真度不等同于官方对应渲染器 |
 | WebUI | 官方 Gradio WebUI | Next.js 上传、任务列表、源文件与结果对照预览、管理页面 |
-| API | 官方 `/v1/*` 解析服务、SDK、Router | 自有 `/api/v1/*`、`/api/v4/extract/*` 和旧式 `/tasks`、`/file_parse` 兼容入口；**尚不实现官方 `/v1/*` 协议** |
+| API | 官方 `/v1/*` 解析服务、SDK、Router | `/v1/*` 由同版本官方 API 原样执行；另有自有 `/api/v1/*` 和历史兼容入口 |
 | 本地文档库 | 搜索、缓存、页/块定位与继续阅读 | 尚未接入官方 doclib；以任务和结果文件为中心 |
 | 多人协作 | 官方开源 CLI、服务和 WebUI | 账号、角色、管理后台、API Token、可选 SSO 与组织数据模型 |
 | 任务与存储 | 官方无状态批处理、V1 作业与本地文档库 | Celery 队列、任务历史、WebSocket 进度、S3 兼容对象存储 |
@@ -114,7 +114,9 @@ API 创建任务后，Worker 从对象存储读取源文件，调用 MinerU 4.5.
 | `POST /api/v1/tasks/batch/upload-urls`、`POST /api/v1/tasks/batch/tasks` | 批量上传准备与任务创建 |
 | `POST /file_parse`、`POST /tasks` | 项目保留的旧式兼容入口 |
 
-兼容入口服务于已有调用方，接口形状与官方 MinerU 的 V1 API 不相同。完整配置项见 [`.env.example`](.env.example)，镜像构建脚本见 [`scripts/build-images.sh`](scripts/build-images.sh)。
+官方新版接口、全部参数、上传下载流程、认证和测试命令见 [MinerU V1 API](docs/mineru-v1-api.md)。交互文档位于 `/v1/docs`，原版 OpenAPI 位于 `/v1/openapi.json`。这些任务由独立官方服务执行，不进入 Enterprise 任务列表。
+
+旧兼容入口服务于已有调用方，接口形状与新版 V1 API 不同；显式语言及关闭公式/表格等已移除参数现在会报错。完整配置项见 [`.env.example`](.env.example)，镜像构建脚本见 [`scripts/build-images.sh`](scripts/build-images.sh)。
 
 ## 开发者导航
 

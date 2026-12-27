@@ -88,7 +88,25 @@ class PresignedUploadResponse(BaseModel):
 
 
 # ─── Tasks ───────────────────────────────────────────────────────────────────
-class CreateTaskRequest(BaseModel):
+class LegacyParseOptions(BaseModel):
+    """Reject removed 3.x controls rather than silently ignoring user intent."""
+
+    @field_validator("language", check_fields=False)
+    @classmethod
+    def automatic_language_only(cls, value):
+        if value:
+            raise ValueError("MinerU 4.5.6 detects language automatically; omit language")
+        return value
+
+    @field_validator("enable_formula", "enable_table", check_fields=False)
+    @classmethod
+    def automatic_structure_only(cls, value):
+        if value is not True:
+            raise ValueError("MinerU 4.5.6 handles formulas/tables automatically; disabling them is unsupported")
+        return value
+
+
+class CreateTaskRequest(LegacyParseOptions):
     s3_key: str
     original_filename: str
     file_size_bytes: int
@@ -111,8 +129,9 @@ class CreateTaskRequest(BaseModel):
             return v
         # Whitelist of allowed MinerU CLI option keys
         ALLOWED_KEYS = {
-            "auto-detect-direction", "lang", "ocr", "formula", "table",
-            "output-format", "device", "backend", "pages", "formats",
+            "tier", "ocr-mode", "ocr_mode", "pages", "page-range",
+            "remote-url", "remote_url", "api-key", "api_key",
+            "disable-image-analysis", "disable_image_analysis",
             "url", "server-url", "api-url", "image-analysis",
         }
         for key in v:
@@ -217,14 +236,14 @@ class MinerUResponse(BaseModel):
 
 # --- Precision API: single file extract ---
 
-class ExtractTaskRequest(BaseModel):
+class ExtractTaskRequest(LegacyParseOptions):
     """POST /api/v4/extract/task — create parse task by file URL"""
     url: str
     model_version: Optional[str] = ""       # pipeline | vlm | vlm-auto-engine | empty=API default
     is_ocr: Optional[bool] = False
     enable_formula: Optional[bool] = True
     enable_table: Optional[bool] = True
-    language: Optional[str] = "ch"
+    language: Optional[str] = ""
     data_id: Optional[str] = None                    # user-defined ID, ≤128 chars
     callback: Optional[str] = None                   # callback URL
     seed: Optional[str] = None                       # callback signature seed
@@ -264,12 +283,12 @@ class BatchFileItem(BaseModel):
     page_ranges: Optional[str] = None
 
 
-class BatchFileUrlsRequest(BaseModel):
+class BatchFileUrlsRequest(LegacyParseOptions):
     """POST /api/v4/file-urls/batch — get presigned upload URLs for batch"""
     files: List[BatchFileItem]                        # ≤100 items by default
     enable_formula: Optional[bool] = True
     enable_table: Optional[bool] = True
-    language: Optional[str] = "ch"
+    language: Optional[str] = ""
     callback: Optional[str] = None
     seed: Optional[str] = None
     extra_formats: Optional[List[str]] = None
@@ -291,12 +310,12 @@ class BatchUrlFileItem(BaseModel):
     page_ranges: Optional[str] = None
 
 
-class BatchUrlExtractRequest(BaseModel):
+class BatchUrlExtractRequest(LegacyParseOptions):
     """POST /api/v4/extract/task/batch — batch parse by URLs"""
     files: List[BatchUrlFileItem]                     # ≤100 items by default
     enable_formula: Optional[bool] = True
     enable_table: Optional[bool] = True
-    language: Optional[str] = "ch"
+    language: Optional[str] = ""
     callback: Optional[str] = None
     seed: Optional[str] = None
     extra_formats: Optional[List[str]] = None
@@ -327,21 +346,21 @@ class BatchExtractResultData(BaseModel):
 
 # --- Agent lightweight API ---
 
-class AgentUrlParseRequest(BaseModel):
+class AgentUrlParseRequest(LegacyParseOptions):
     """POST /api/v1/agent/parse/url — lightweight parse by URL"""
     url: str
     file_name: Optional[str] = None
-    language: Optional[str] = "ch"
+    language: Optional[str] = ""
     enable_table: Optional[bool] = True
     is_ocr: Optional[bool] = False
     enable_formula: Optional[bool] = True
     page_range: Optional[str] = None                  # Agent uses "page_range" (singular)
 
 
-class AgentFileParseRequest(BaseModel):
+class AgentFileParseRequest(LegacyParseOptions):
     """POST /api/v1/agent/parse/file — lightweight parse by file upload"""
     file_name: str
-    language: Optional[str] = "ch"
+    language: Optional[str] = ""
     enable_table: Optional[bool] = True
     is_ocr: Optional[bool] = False
     enable_formula: Optional[bool] = True

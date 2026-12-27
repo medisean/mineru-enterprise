@@ -29,7 +29,7 @@ MinerU 4.5.6 updates Middle JSON to 2.1 so visual blocks can include attached ca
 | Quality tiers | `flash` / `basic` / `standard` / `advanced` | Backend accepts all four. The Web UI offers Pipeline (mapped to `basic`) and VLM (mapped to `advanced`). Office and HTML are routed to `flash` |
 | Outputs | Shared document model with Markdown, HTML, LaTeX, DOCX, EPUB, PDF, and structured export targets, depending on interface | Jobs retain MinerU results and expose Markdown/JSON. Optional HTML, DOCX, and LaTeX files are simple conversions from Markdown, not equivalent to upstream's corresponding renderers |
 | Web interface | Gradio WebUI | Next.js upload, job list, side-by-side source/result preview, and administration |
-| API | V1 `/v1/*` service, SDK, Router | Project-specific `/api/v1/*` and `/api/v4/extract/*` routes, plus legacy-style `/tasks` and `/file_parse` endpoints. **The upstream `/v1/*` protocol is not implemented** |
+| API | V1 `/v1/*` service, SDK, Router | `/v1/*` runs through the version-matched official API; also provides Enterprise `/api/v1/*` and legacy compatibility endpoints |
 | Document library | Search, caching, page/block locators, and continuation | Upstream doclib is not integrated; this application stores jobs and result files |
 | Team features | Open-source CLI, service, and WebUI | Accounts, roles, admin UI, API tokens, optional SSO, and an organization data model |
 | Jobs and storage | Stateless batch conversion, V1 jobs, local document library | Celery queue, job history, WebSocket progress, S3-compatible object storage |
@@ -114,7 +114,9 @@ FastAPI creates a job, the worker reads its source from object storage, invokes 
 | `POST /api/v1/tasks/batch/upload-urls`, `POST /api/v1/tasks/batch/tasks` | Prepare and create batch jobs |
 | `POST /file_parse`, `POST /tasks` | Legacy-style compatibility endpoints |
 
-The compatibility endpoints support existing clients; they do not implement upstream MinerU's V1 contract. See [`.env.example`](.env.example) for configuration and [`scripts/build-images.sh`](scripts/build-images.sh) for per-service image builds.
+See [MinerU V1 API](docs/mineru-v1-api.md) for the full official contract, every request field, authentication, and tests. Swagger is at `/v1/docs`; the original OpenAPI is at `/v1/openapi.json`. Native tasks run in a separate official service and do not appear in the Enterprise task list.
+
+Legacy endpoints remain for existing clients and use a different contract. Explicit language selection and disabling formula/table recognition now return validation errors because those controls were removed upstream. See [`.env.example`](.env.example) for configuration and [`scripts/build-images.sh`](scripts/build-images.sh) for image builds.
 
 ## Developer map
 

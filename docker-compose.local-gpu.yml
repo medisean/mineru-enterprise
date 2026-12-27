@@ -15,6 +15,10 @@ services:
   api:
     environment:
       FORCE_GPU_QUEUE: "true"
+      MINERU_V1_URL: "http://mineru-api-local:${MINERU_API_PORT:-8000}"
+
+  mineru-api:
+    profiles: ["cpu"]
 
   mineru-api-local:
     image: ${IMAGE_REPOSITORY:-mineru-enterprise}/worker:${IMAGE_TAG:-latest}
@@ -31,19 +35,15 @@ services:
     env_file: .env
     environment:
       MINERU_DEVICE: "cpu"
+      FORWARDED_ALLOW_IPS: "*"
       MINERU_HOME: "/opt/mineru-models"
       HF_HOME: "/opt/mineru-models/huggingface"
       HUGGINGFACE_HUB_CACHE: "/opt/mineru-models/huggingface/hub"
       TRANSFORMERS_CACHE: "/opt/mineru-models/huggingface/hub"
     volumes:
       - ${MINERU_MODELS_HOST_PATH:-./backend/mineru-models}:/opt/mineru-models
-    command:
-      - /bin/sh
-      - -c
-      - |
-        set -- --host 0.0.0.0 --port "${MINERU_API_PORT:-8000}" --tier advanced
-        if [ "$${MINERU_ENABLE_VLM_PRELOAD:-false}" = "true" ]; then set -- "$@" --preload-models; fi
-        exec python -m mineru.kit.main api-server "$@"
+      - mineru_api_local_data:/var/lib/mineru-api
+    command: ["/bin/sh", "/app/scripts/start-official-api.sh"]
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:${MINERU_API_PORT:-8000}/v1/health >/dev/null || exit 1"]
       interval: 15s

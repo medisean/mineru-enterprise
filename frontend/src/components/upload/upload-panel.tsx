@@ -9,8 +9,8 @@ import { useCallback, useState } from "react";
 import { useDropzone } from "react-dropzone";
 import {
   Upload, FileText, X, CheckCircle, Loader2,
-  Settings2, ChevronDown, ChevronUp, Table,
-  Calculator, ScanLine, Languages,
+  Settings2, ChevronDown, ChevronUp,
+  ScanLine,
 } from "lucide-react";
 import axios from "axios";
 import { tasksApi } from "@/lib/api";
@@ -59,7 +59,7 @@ const ACCEPT_TYPES: Record<string, string[]> = {
 const MAX_FILES = 100;
 const MAX_FILE_SIZE_MB = 50;
 const MAX_FILE_PAGES = 250;
-const DEFAULT_PARSE_BACKEND = "pipeline";
+const DEFAULT_PARSE_BACKEND = "basic";
 
 export function UploadPanel({ onTaskCreated }: UploadPanelProps) {
   const [files, setFiles] = useState<UploadedFile[]>([]);
@@ -67,10 +67,7 @@ export function UploadPanel({ onTaskCreated }: UploadPanelProps) {
   const t = useT();
 
   const [backend, setBackend] = useState(DEFAULT_PARSE_BACKEND);
-  const [language, setLanguage] = useState("");  // empty = auto (MinerU defaults to 'ch')
   const [isOcr, setIsOcr] = useState<boolean | null>(null); // null = auto
-  const [enableFormula, setEnableFormula] = useState(true);
-  const [enableTable, setEnableTable] = useState(true);
   const [pageRanges, setPageRanges] = useState("");
 
   const onDrop = useCallback((accepted: File[]) => {
@@ -129,10 +126,7 @@ export function UploadPanel({ onTaskCreated }: UploadPanelProps) {
         file_size_bytes: item.file.size,
         backend,
         output_format: "markdown",
-        language: language || undefined,
         is_ocr: isOcr,
-        enable_formula: enableFormula,
-        enable_table: enableTable,
         page_ranges: pageRanges || undefined,
       });
 
@@ -180,27 +174,8 @@ export function UploadPanel({ onTaskCreated }: UploadPanelProps) {
         </p>
       </div>
 
-      {/* Engine & Language Config */}
+      {/* Official MinerU quality tiers */}
       <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="flex items-center gap-1.5 text-xs text-gray-500 mb-1">
-            <Languages className="h-3.5 w-3.5" /> {t("upload.docLanguage")}
-          </label>
-          <select
-            value={language}
-            onChange={(e) => setLanguage(e.target.value)}
-            className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2"
-          >
-            <option value="">{t("upload.autoDetect")}</option>
-            <option value="ch">{t("upload.langZh")}</option>
-            <option value="en">{t("upload.langEn")}</option>
-            <option value="japan">{t("upload.langJapan")}</option>
-            <option value="korean">{t("upload.langKorean")}</option>
-            <option value="chinese_cht">{t("upload.langCht")}</option>
-            <option value="latin">{t("upload.langLatin")}</option>
-            <option value="cyrillic">{t("upload.langRussian")}</option>
-          </select>
-        </div>
         <div>
           <label className="flex items-center gap-1.5 text-xs text-gray-500 mb-1">
             {t("upload.parseEngine")}
@@ -210,8 +185,10 @@ export function UploadPanel({ onTaskCreated }: UploadPanelProps) {
             onChange={(e) => setBackend(e.target.value)}
             className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2"
           >
-            <option value="pipeline">{t("upload.enginePipeline")}</option>
-            <option value="vlm-auto-engine">{t("upload.engineVlm")}</option>
+            <option value="flash">Flash</option>
+            <option value="basic">Basic</option>
+            <option value="standard">Standard</option>
+            <option value="advanced">Advanced</option>
           </select>
         </div>
       </div>
@@ -246,40 +223,6 @@ export function UploadPanel({ onTaskCreated }: UploadPanelProps) {
               <option value="on">{t("upload.ocrOn")}</option>
               <option value="off">{t("upload.ocrOff")}</option>
             </select>
-          </div>
-
-          {/* Formula */}
-          <div className="flex items-center justify-between">
-            <label className="flex items-center gap-1.5 text-xs text-gray-600">
-              <Calculator className="h-3.5 w-3.5" /> {t("upload.formulaLabel")}
-            </label>
-            <button
-              onClick={() => setEnableFormula(!enableFormula)}
-              className={`relative w-9 h-5 rounded-full transition-colors ${enableFormula ? "bg-blue-500" : "bg-gray-300"}`}
-            >
-              <span
-                className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full transition-transform ${
-                  enableFormula ? "translate-x-4" : ""
-                }`}
-              />
-            </button>
-          </div>
-
-          {/* Table */}
-          <div className="flex items-center justify-between">
-            <label className="flex items-center gap-1.5 text-xs text-gray-600">
-              <Table className="h-3.5 w-3.5" /> {t("upload.tableLabel")}
-            </label>
-            <button
-              onClick={() => setEnableTable(!enableTable)}
-              className={`relative w-9 h-5 rounded-full transition-colors ${enableTable ? "bg-blue-500" : "bg-gray-300"}`}
-            >
-              <span
-                className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full transition-transform ${
-                  enableTable ? "translate-x-4" : ""
-                }`}
-              />
-            </button>
           </div>
 
           {/* Page Ranges */}

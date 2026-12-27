@@ -60,7 +60,7 @@ export const zh: Record<string, string> = {
   "upload.ocrLabel": "OCR 文字识别",
   "upload.ocrAuto": "自动检测",
   "upload.ocrOn": "强制开启",
-  "upload.ocrOff": "关闭",
+  "upload.ocrOff": "优先使用文本层",
   "upload.formulaLabel": "公式识别",
   "upload.tableLabel": "表格识别",
   "upload.pageRanges": "页码范围",
